@@ -1,0 +1,210 @@
+[
+  {
+    "id": "jorge-almiron",
+    "name": "Jorge Almirón",
+    "periods": "2016–2017, 2022",
+    "achievement": "Fue el DT más ganador del club: obtuvo tres títulos en ocho meses, incluido el Campeonato 2016 (4-0 a San Lorenzo). También ganó la Copa del Bicentenario y la Supercopa Argentina, y llegó a la primera final de Libertadores del club en 2017.",
+    "associationNote": "Basada en la formación de 2016 disponible.",
+    "playerIds": [
+      "fernando-monetti",
+      "jose-luis-gomez",
+      "gustavo-gomez",
+      "diego-braghieri",
+      "maximiliano-velazquez",
+      "roman-martinez",
+      "ivan-marcone",
+      "miguel-almiron",
+      "oscar-benitez",
+      "jose-sand",
+      "lautaro-acosta"
+    ]
+  },
+  {
+    "id": "mauricio-pellegrino",
+    "name": "Mauricio Pellegrino",
+    "periods": "2025–2026",
+    "achievement": "Conquistó la Sudamericana 2025 y la Recopa Sudamericana 2026 ante Flamengo en el Maracaná, los dos títulos internacionales de su ciclo.",
+    "associationNote": "Basada en las formaciones de 2025 y 2026 disponibles.",
+    "playerIds": [
+      "nahuel-losada",
+      "tomas-guidara",
+      "gonzalo-perez",
+      "carlos-izquierdoz",
+      "jose-canale",
+      "sasha-marcich",
+      "agustin-medina",
+      "agustin-cardozo",
+      "eduardo-salvio",
+      "ramiro-carrera",
+      "marcelino-moreno",
+      "rodrigo-castillo"
+    ]
+  },
+  {
+    "id": "ramon-cabrero",
+    "name": "Ramón Cabrero",
+    "periods": "1984, 1987, 2005–2008",
+    "achievement": "Ganó el Apertura 2007 en La Bombonera y consolidó un proyecto histórico de juveniles. Dirigió 207 partidos en siete temporadas.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "maximiliano-velazquez",
+      "santiago-hoyos",
+      "agustin-pelletieri",
+      "jose-sand",
+      "lautaro-acosta"
+    ]
+  },
+  {
+    "id": "guillermo-barros-schelotto",
+    "name": "Guillermo Barros Schelotto",
+    "periods": "2012–2015",
+    "achievement": "Ganó la Copa Sudamericana 2013 ante Ponte Preta con un equipo intenso y de presión alta. Dirigió 167 partidos.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "esteban-andrada",
+      "jose-luis-gomez",
+      "gustavo-gomez",
+      "diego-braghieri",
+      "maximiliano-velazquez",
+      "nicolas-pasquini",
+      "agustin-pelletieri",
+      "jose-sand",
+      "lautaro-acosta"
+    ]
+  },
+  {
+    "id": "hector-cuper",
+    "name": "Héctor Cúper",
+    "periods": "1995–1997",
+    "achievement": "Ganó la Copa Conmebol 1996 ante Independiente Santa Fe, el primer título internacional oficial del club, y peleó los primeros puestos de Primera.",
+    "associationNote": "Sin asociación confirmada entre este ciclo y los jugadores del Draft disponibles.",
+    "playerIds": []
+  },
+  {
+    "id": "miguel-angel-russo",
+    "name": "Miguel Ángel Russo",
+    "periods": "1989–1994, 1999–2000",
+    "achievement": "Piedra fundamental del renacimiento granate: dirigió 237 partidos y condujo los ascensos de 1990 y 1991/92, incluido el título del Nacional B.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "maximiliano-velazquez",
+      "jose-sand"
+    ]
+  },
+  {
+    "id": "luis-zubeldia",
+    "name": "Luis Zubeldía",
+    "periods": "2008–2010, 2018–2021",
+    "achievement": "Debutó como el DT más joven de Primera a los 27 años, promovió juveniles en dos ciclos y fue subcampeón de la Sudamericana 2020.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "esteban-andrada",
+      "agustin-marchesin",
+      "maximiliano-velazquez",
+      "nicolas-pasquini",
+      "nicolas-daponte",
+      "santiago-hoyos",
+      "agustin-pelletieri",
+      "oscar-benitez",
+      "jose-sand",
+      "lautaro-acosta"
+    ]
+  },
+  {
+    "id": "juan-bautista-cevasco",
+    "name": "Juan Bautista Cevasco",
+    "periods": "1954–1957",
+    "achievement": "Condujo a Los Globetrotters, subcampeones de 1956, y ganó la Copa Juan Domingo Perón de 1955 ante Estudiantes.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "hector-guidi",
+      "gilmar-villagran"
+    ]
+  },
+  {
+    "id": "pedro-dellacha",
+    "name": "Pedro Dellacha",
+    "periods": "1966–1968, 1982–1983",
+    "achievement": "Creador de Los Albañiles, uno de los equipos más recordados y ofensivos del club, liderado por Ángel Silva y Bernardo Acosta. Dirigió 118 partidos.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "angel-silva",
+      "bernardo-acosta"
+    ]
+  },
+  {
+    "id": "juan-hector-guidi",
+    "name": "Juan Héctor “El Nene” Guidi",
+    "periods": "1968–1969, 1971–1972",
+    "achievement": "El máximo ídolo granate también respondió desde el banco: ganó Primera B en 1971 y devolvió a Lanús a la máxima categoría.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "angel-silva",
+      "bernardo-acosta"
+    ]
+  },
+  {
+    "id": "santiago-leon-amatrain",
+    "name": "Santiago León Amatrain",
+    "periods": "Varios ciclos entre 1929 y 1949",
+    "achievement": "Récord histórico absoluto del club con 334 partidos dirigidos entre 1929 y 1949.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "jose-perassi",
+      "luis-arrieta"
+    ]
+  },
+  {
+    "id": "juan-manuel-guerra",
+    "name": "Juan Manuel Guerra",
+    "periods": "1980–1982",
+    "achievement": "Condujo el ascenso de Primera C a Primera B en 1981, inicio de la recuperación deportiva.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "atilio-ducca",
+      "rolando-bertolini",
+      "osvaldo-gil"
+    ]
+  },
+  {
+    "id": "norberto-raffo-jose-maria-silvero",
+    "name": "Norberto Raffo / José María Silvero",
+    "periods": "1976",
+    "achievement": "Dupla técnica campeona de Primera B y del ascenso en 1976.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "angel-silva",
+      "bernardo-acosta"
+    ]
+  },
+  {
+    "id": "gabriel-schurrer",
+    "name": "Gabriel Schürrer",
+    "periods": "2010–2012",
+    "achievement": "Continuó el proyecto juvenil y fue subcampeón del Clausura 2011 con un equipo ofensivo.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "esteban-andrada",
+      "agustin-marchesin",
+      "maximiliano-velazquez",
+      "nicolas-pasquini",
+      "nicolas-daponte",
+      "santiago-hoyos",
+      "agustin-pelletieri",
+      "oscar-benitez",
+      "jose-sand",
+      "lautaro-acosta"
+    ]
+  },
+  {
+    "id": "mario-gomez",
+    "name": "Mario Gómez",
+    "periods": "1997–1999",
+    "achievement": "Sostuvo la competitividad tras la salida de Héctor Cúper y dirigió la vuelta de la final de la Copa Conmebol 1997.",
+    "associationNote": "Asociación aproximada por época.",
+    "playerIds": [
+      "maximiliano-velazquez",
+      "jose-sand"
+    ]
+  }
+]

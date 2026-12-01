@@ -3,15 +3,45 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import PlayerPhoto from '../player-photo';
+import draftCoaches from '../data/draft-coaches.json';
+import draftMoments from '../data/draft-moments.json';
 import draftPlayers from '../data/draft-players.json';
 import draftTrivia from '../data/draft-trivia.json';
 
 const PRESUPUESTO_INICIAL = 100_000_000;
-const PROBABILIDAD_TRIVIA = 0.2;
+const PROBABILIDAD_EVENTO = 0.2;
+const RECOMPENSA_PENAL = 3_000_000;
 const DURACION_BARAJADO_MS = 1400;
 const DURACION_ANIMACION_DESCUENTO_MS = 1300;
 const FORMACION = '4-4-2';
 const POSICIONES = ['ARQ', 'DEF', 'MED', 'DEL'] as const;
+const ZONAS_PENAL = [
+  {
+    id: 'arriba-izquierda',
+    nombre: 'Arriba izquierda',
+    ubicacion: 'col-start-1 row-start-1',
+  },
+  {
+    id: 'arriba-derecha',
+    nombre: 'Arriba derecha',
+    ubicacion: 'col-start-3 row-start-1',
+  },
+  {
+    id: 'centro',
+    nombre: 'Centro',
+    ubicacion: 'col-start-2 row-start-2',
+  },
+  {
+    id: 'abajo-izquierda',
+    nombre: 'Abajo izquierda',
+    ubicacion: 'col-start-1 row-start-3',
+  },
+  {
+    id: 'abajo-derecha',
+    nombre: 'Abajo derecha',
+    ubicacion: 'col-start-3 row-start-3',
+  },
+] as const;
 const CUPOS: Record<Posicion, number> = {
   ARQ: 1,
   DEF: 4,
@@ -35,9 +65,20 @@ const FORMATO_DINERO = new Intl.NumberFormat('es-AR', {
 });
 
 type Posicion = (typeof POSICIONES)[number];
+type ZonaPenal = (typeof ZONAS_PENAL)[number]['id'];
+const NOMBRES_ZONA_PENAL: Record<ZonaPenal, string> = {
+  'arriba-izquierda': 'Arriba izquierda',
+  'arriba-derecha': 'Arriba derecha',
+  centro: 'Centro',
+  'abajo-izquierda': 'Abajo izquierda',
+  'abajo-derecha': 'Abajo derecha',
+};
 type Jugador = (typeof draftPlayers)[number];
+type Momento = (typeof draftMoments)[number];
+type CartaDraft = Jugador & { momento?: Momento };
+type DirectorTecnico = (typeof draftCoaches)[number];
 type JugadorElegido = {
-  jugador: Jugador;
+  jugador: CartaDraft;
   posicion: Posicion;
   puesto: number;
 };
@@ -67,6 +108,15 @@ type EstadoTrivia =
       acertada: boolean;
       cambio: number;
     };
+type EstadoPenal =
+  | { tipo: 'penal-oferta' }
+  | { tipo: 'penal-tiro' }
+  | {
+      tipo: 'penal-resultado';
+      zona: ZonaPenal;
+      atajada: boolean;
+    };
+type EstadoEvento = EstadoTrivia | EstadoPenal;
 
 const PROBABILIDAD_DIFICULTAD: Record<DificultadTrivia, number> = {
   facil: 60,
@@ -122,6 +172,41 @@ if (
   throw new Error('El banco de trivia del Draft contiene preguntas inválidas.');
 }
 
+if (
+  draftMoments.some((momento) => {
+    const jugador = draftPlayers.find(({ id }) => id === momento.playerId);
+    return (
+      !jugador ||
+      momento.rating <= jugador.rating ||
+      momento.rating > 99 ||
+      !Number.isFinite(momento.price) ||
+      momento.price <= 0 ||
+      !momento.title.trim()
+    );
+  })
+) {
+  throw new Error('El banco de Momentos del Draft contiene cartas inválidas.');
+}
+
+if (
+  draftCoaches.some(
+    (directorTecnico) =>
+      !directorTecnico.name.trim() ||
+      !directorTecnico.periods.trim() ||
+      !directorTecnico.achievement.trim() ||
+      !directorTecnico.associationNote.trim() ||
+      directorTecnico.playerIds.some(
+        (id) => !draftPlayers.some((jugador) => jugador.id === id),
+      ),
+  )
+) {
+  throw new Error('La base de directores técnicos del Draft es inválida.');
+}
+
+const DIRECTORES_TECNICOS_DISPONIBLES = draftCoaches.filter(
+  (directorTecnico) => directorTecnico.playerIds.length > 0,
+);
+
 function mezclar<T>(elementos: T[]) {
   const resultado = [...elementos];
   for (let indice = resultado.length - 1; indice > 0; indice--) {
@@ -140,13 +225,39 @@ function repartirOpciones(
   presupuesto: number,
 ) {
   const idsElegidos = new Set(elegidos.map(({ jugador }) => jugador.id));
-  const disponibles = draftPlayers.filter(
+  const jugadoresDisponibles = draftPlayers.filter(
     (jugador) =>
       jugador.position === posicion && !idsElegidos.has(jugador.id),
   );
-  const opciones = mezclar(disponibles).slice(0, 3);
+  const disponibles: CartaDraft[] = [];
+  for (const jugador of jugadoresDisponibles) {
+    disponibles.push(jugador);
+    for (const momento of draftMoments.filter(
+      (carta) => carta.playerId === jugador.id,
+    )) {
+      disponibles.push({
+        ...jugador,
+        rating: momento.rating,
+        price: momento.price,
+        momento,
+      });
+    }
+  }
+
+  const opciones: CartaDraft[] = [];
+  const idsEnOpciones = new Set<string>();
+  for (const carta of mezclar(disponibles)) {
+    if (idsEnOpciones.has(carta.id)) continue;
+    opciones.push(carta);
+    idsEnOpciones.add(carta.id);
+    if (opciones.length === 3) break;
+  }
   const opcionesAsequibles = disponibles
-    .filter((jugador) => jugador.price <= presupuesto)
+    .filter(
+      (carta) =>
+        carta.price <= presupuesto &&
+        !opciones.slice(0, -1).some(({ id }) => id === carta.id),
+    )
     .sort((a, b) => a.price - b.price);
 
   if (
@@ -159,13 +270,11 @@ function repartirOpciones(
   return opciones;
 }
 
-function esAsequible(jugador: Jugador, presupuesto: number) {
+function esAsequible(jugador: CartaDraft, presupuesto: number) {
   return jugador.price <= presupuesto;
 }
 
 function sortearPreguntaTrivia(idsUsados: string[]) {
-  if (Math.random() >= PROBABILIDAD_TRIVIA) return null;
-
   const preguntasDisponibles = draftTrivia.filter(
     (pregunta) => !idsUsados.includes(pregunta.id),
   );
@@ -201,6 +310,32 @@ function sortearPreguntaTrivia(idsUsados: string[]) {
   ];
 }
 
+function sortearEvento(idsUsados: string[]) {
+  if (Math.random() >= PROBABILIDAD_EVENTO) return null;
+
+  const hayTriviaDisponible = draftTrivia.some(
+    (pregunta) => !idsUsados.includes(pregunta.id),
+  );
+  if (hayTriviaDisponible && Math.random() < 0.5) {
+    const pregunta = sortearPreguntaTrivia(idsUsados);
+    if (pregunta) return { tipo: 'oferta', pregunta } satisfies EstadoTrivia;
+  }
+
+  return { tipo: 'penal-oferta' } satisfies EstadoPenal;
+}
+
+function sortearZonaAtajada() {
+  return ZONAS_PENAL[Math.floor(Math.random() * ZONAS_PENAL.length)].id;
+}
+
+function ratingFinal(jugador: CartaDraft, directorTecnico: DirectorTecnico) {
+  return Math.min(
+    99,
+    jugador.rating +
+      (directorTecnico.playerIds.includes(jugador.id) ? 1 : 0),
+  );
+}
+
 function categoriaCarta(rating: number) {
   if (rating <= 64) return 'Bronce';
   if (rating <= 74) return 'Plata';
@@ -224,16 +359,18 @@ function estiloCarta(rating: number) {
 export default function DraftGame() {
   const [presupuesto, setPresupuesto] = useState(PRESUPUESTO_INICIAL);
   const [equipo, setEquipo] = useState<JugadorElegido[]>([]);
-  const [opciones, setOpciones] = useState<Jugador[]>([]);
-  const [opcionesPendientes, setOpcionesPendientes] = useState<Jugador[] | null>(
-    null,
-  );
+  const [opciones, setOpciones] = useState<CartaDraft[]>([]);
+  const [opcionesPendientes, setOpcionesPendientes] =
+    useState<CartaDraft[] | null>(null);
   const [puestoSeleccionado, setPuestoSeleccionado] =
     useState<PuestoSeleccionado | null>(null);
   const [descuentoAnimado, setDescuentoAnimado] = useState<number | null>(null);
-  const [trivia, setTrivia] = useState<EstadoTrivia | null>(null);
+  const [evento, setEvento] = useState<EstadoEvento | null>(null);
   const [preguntasTriviaUsadas, setPreguntasTriviaUsadas] = useState<string[]>(
     [],
+  );
+  const [directorTecnicoId, setDirectorTecnicoId] = useState<string | null>(
+    null,
   );
   const [iniciado, setIniciado] = useState(false);
   const [mensajeCompartir, setMensajeCompartir] = useState('');
@@ -246,10 +383,13 @@ export default function DraftGame() {
   const [enviandoRanking, setEnviandoRanking] = useState(false);
   const [mensajeRanking, setMensajeRanking] = useState('');
   const [rankingSubido, setRankingSubido] = useState(false);
-  const terminado = equipo.length === TOTAL_JUGADORES;
+  const plantelCompleto = equipo.length === TOTAL_JUGADORES;
+  const directorTecnico =
+    draftCoaches.find(({ id }) => id === directorTecnicoId) ?? null;
+  const terminado = plantelCompleto && directorTecnico !== null;
   const sinPresupuesto =
     iniciado &&
-    !terminado &&
+    !plantelCompleto &&
     puestoSeleccionado !== null &&
     opciones.length > 0 &&
     opciones.every((jugador) => !esAsequible(jugador, presupuesto));
@@ -305,8 +445,9 @@ export default function DraftGame() {
     setOpcionesPendientes(null);
     setPuestoSeleccionado(null);
     setDescuentoAnimado(null);
-    setTrivia(null);
+    setEvento(null);
     setPreguntasTriviaUsadas([]);
+    setDirectorTecnicoId(null);
     setMensajeCompartir('');
     setMensajeRanking('');
     setRankingSubido(false);
@@ -320,7 +461,7 @@ export default function DraftGame() {
     if (
       !iniciado ||
       terminado ||
-      trivia !== null ||
+      evento !== null ||
       puestoSeleccionado !== null ||
       opcionesPendientes !== null ||
       opciones.length > 0 ||
@@ -340,10 +481,10 @@ export default function DraftGame() {
     setOpcionesPendientes(repartirOpciones(posicion, equipo, presupuesto));
   };
 
-  const elegirJugador = (jugador: Jugador) => {
+  const elegirJugador = (jugador: CartaDraft) => {
     if (
       !puestoSeleccionado ||
-      trivia !== null ||
+      evento !== null ||
       jugador.position !== puestoSeleccionado.posicion ||
       equipo.some((elegido) => elegido.jugador.id === jugador.id) ||
       equipo.some(
@@ -376,46 +517,80 @@ export default function DraftGame() {
     setPuestoSeleccionado(null);
     setMensajeCompartir('');
 
-    const preguntaTrivia = sortearPreguntaTrivia(preguntasTriviaUsadas);
-    if (preguntaTrivia) {
-      setPreguntasTriviaUsadas((usadas) => [...usadas, preguntaTrivia.id]);
-      setTrivia({ tipo: 'oferta', pregunta: preguntaTrivia });
-    } else {
-      setTrivia(null);
+    const siguienteEvento = sortearEvento(preguntasTriviaUsadas);
+    if (siguienteEvento?.tipo === 'oferta') {
+      setPreguntasTriviaUsadas((usadas) => [
+        ...usadas,
+        siguienteEvento.pregunta.id,
+      ]);
     }
+    setEvento(siguienteEvento);
   };
 
   const aceptarTrivia = () => {
-    if (trivia?.tipo !== 'oferta') return;
+    if (evento?.tipo !== 'oferta') return;
 
-    setTrivia({
+    setEvento({
       tipo: 'pregunta',
-      pregunta: trivia.pregunta,
-      opciones: mezclar(trivia.pregunta.opciones),
+      pregunta: evento.pregunta,
+      opciones: mezclar(evento.pregunta.opciones),
     });
   };
 
   const responderTrivia = (respuesta: string) => {
-    if (trivia?.tipo !== 'pregunta') return;
+    if (evento?.tipo !== 'pregunta') return;
 
-    const acertada = respuesta === trivia.pregunta.respuesta;
-    const recompensa = RECOMPENSAS_TRIVIA[trivia.pregunta.dificultad];
+    const acertada = respuesta === evento.pregunta.respuesta;
+    const recompensa = RECOMPENSAS_TRIVIA[evento.pregunta.dificultad];
     const cambio = acertada
       ? recompensa.acierto
       : -Math.min(recompensa.error, presupuesto);
 
     setPresupuesto(Math.max(0, presupuesto + cambio));
-    setTrivia({
+    setEvento({
       tipo: 'resultado',
-      pregunta: trivia.pregunta,
+      pregunta: evento.pregunta,
       acertada,
       cambio,
     });
   };
 
+  const comenzarPenal = () => {
+    if (evento?.tipo !== 'penal-oferta') return;
+    setEvento({ tipo: 'penal-tiro' });
+  };
+
+  const patearPenal = (zona: ZonaPenal) => {
+    if (evento?.tipo !== 'penal-tiro') return;
+
+    const zonaAtajada = sortearZonaAtajada();
+    const atajada = zona === zonaAtajada;
+    if (!atajada) {
+      setPresupuesto((actual) => actual + RECOMPENSA_PENAL);
+    }
+    setEvento({ tipo: 'penal-resultado', zona, atajada });
+  };
+
+  const elegirDirectorTecnico = (id: string) => {
+    if (
+      !plantelCompleto ||
+      !DIRECTORES_TECNICOS_DISPONIBLES.some((dt) => dt.id === id)
+    ) {
+      return;
+    }
+    setDirectorTecnicoId(id);
+  };
+
   const promedio =
     equipo.length > 0
-      ? equipo.reduce((suma, { jugador }) => suma + jugador.rating, 0) /
+      ? equipo.reduce(
+          (suma, { jugador }) =>
+            suma +
+            (directorTecnico
+              ? ratingFinal(jugador, directorTecnico)
+              : jugador.rating),
+          0,
+        ) /
         equipo.length
       : 0;
 
@@ -476,13 +651,19 @@ export default function DraftGame() {
     const lineas = POSICIONES.map((posicion) => {
       const nombres = equipo
         .filter((elegido) => elegido.posicion === posicion)
-        .map(({ jugador }) => jugador.name)
+        .map(
+          ({ jugador }) =>
+            `${jugador.name}${
+              jugador.momento ? ` (${jugador.momento.title})` : ''
+            }`,
+        )
         .join(', ');
       return `${posicion}: ${nombres || '—'}`;
     });
 
     return [
       `Mi FUT Draft histórico de Lanús (${FORMACION})`,
+      ...(directorTecnico ? [`DT: ${directorTecnico.name}`] : []),
       ...lineas,
       `Media: ${promedio.toFixed(1)}`,
       `Dinero sobrante: ${FORMATO_DINERO.format(presupuesto)}`,
@@ -645,7 +826,9 @@ export default function DraftGame() {
                           </span>
                           {jugador && (
                             <span className="mt-1 flex min-w-8 items-center justify-center rounded-md border border-amber-200/80 bg-gradient-to-b from-[#a21b46] to-[#5b102b] px-2 py-0.5 text-[11px] font-black leading-none text-white shadow-[0_2px_8px_rgba(0,0,0,0.55)] sm:min-w-10 sm:py-1 sm:text-sm">
-                              {jugador.rating}
+                              {directorTecnico
+                                ? ratingFinal(jugador, directorTecnico)
+                                : jugador.rating}
                             </span>
                           )}
                           <span
@@ -670,7 +853,7 @@ export default function DraftGame() {
                           ) : (
                             <button
                               type="button"
-                              disabled={!iniciado || trivia !== null}
+                              disabled={!iniciado || evento !== null}
                               onClick={() => seleccionarPuesto(posicion, indice)}
                               aria-label={`${NOMBRES_POSICION[posicion]} disponible, puesto ${
                                 indice + 1
@@ -699,6 +882,7 @@ export default function DraftGame() {
                 Elegí 1 arquero, 4 defensores, 4 mediocampistas y 2 delanteros.
                 Tocá un puesto vacío en la cancha para ver tres cartas de esa
                 posición. Las que superen tu presupuesto quedan bloqueadas.
+                Durante el Draft pueden aparecer trivias o penales opcionales.
               </p>
               <p className="mt-3 text-xs font-bold text-rose-100 md:text-sm">
                 Pozo inicial: {FORMATO_DINERO.format(PRESUPUESTO_INICIAL)}
@@ -711,13 +895,13 @@ export default function DraftGame() {
                 Empezar draft
               </button>
             </section>
-          ) : trivia !== null ? (
+          ) : evento !== null ? (
             <section className="rounded-2xl border border-[#7d1b3c]/60 bg-gradient-to-br from-[#180a10] to-[#3a0c1d]/80 p-4 text-center shadow-xl md:p-7">
-              {trivia.tipo === 'oferta' ? (
+              {evento.tipo === 'oferta' ? (
                 <>
                   <p className="text-xs font-black uppercase tracking-[0.2em] text-rose-200">
                     Evento especial · Nivel{' '}
-                    {NOMBRES_DIFICULTAD[trivia.pregunta.dificultad]}
+                    {NOMBRES_DIFICULTAD[evento.pregunta.dificultad]}
                   </p>
                   <h2 className="mt-2 text-xl font-black uppercase md:text-2xl">
                     ¿Te animás a la trivia?
@@ -725,11 +909,11 @@ export default function DraftGame() {
                   <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-slate-300 md:text-sm">
                     Si acertás, ganás{' '}
                     {FORMATO_DINERO.format(
-                      RECOMPENSAS_TRIVIA[trivia.pregunta.dificultad].acierto,
+                      RECOMPENSAS_TRIVIA[evento.pregunta.dificultad].acierto,
                     )}
                     . Si fallás, se descuentan hasta{' '}
                     {FORMATO_DINERO.format(
-                      RECOMPENSAS_TRIVIA[trivia.pregunta.dificultad].error,
+                      RECOMPENSAS_TRIVIA[evento.pregunta.dificultad].error,
                     )}
                     . Podés seguir con el Draft sin jugar.
                   </p>
@@ -743,24 +927,24 @@ export default function DraftGame() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setTrivia(null)}
+                      onClick={() => setEvento(null)}
                       className="rounded-xl border border-[#7d1b3c] bg-[#360d1d] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-rose-100 transition-colors hover:bg-[#50112a] md:py-3 md:text-sm"
                     >
                       Seguir con el Draft
                     </button>
                   </div>
                 </>
-              ) : trivia.tipo === 'pregunta' ? (
+              ) : evento.tipo === 'pregunta' ? (
                 <>
                   <p className="text-xs font-black uppercase tracking-[0.2em] text-rose-200">
                     Trivia granate · Nivel{' '}
-                    {NOMBRES_DIFICULTAD[trivia.pregunta.dificultad]}
+                    {NOMBRES_DIFICULTAD[evento.pregunta.dificultad]}
                   </p>
                   <h2 className="mx-auto mt-2 max-w-2xl text-lg font-black md:text-2xl">
-                    {trivia.pregunta.pregunta}
+                    {evento.pregunta.pregunta}
                   </h2>
                   <div className="mx-auto mt-4 grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
-                    {trivia.opciones.map((opcion, indice) => (
+                    {evento.opciones.map((opcion, indice) => (
                       <button
                         key={opcion}
                         type="button"
@@ -775,6 +959,129 @@ export default function DraftGame() {
                     ))}
                   </div>
                 </>
+              ) : evento.tipo === 'resultado' ? (
+                <>
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="text-xs font-black uppercase tracking-[0.2em] text-rose-200"
+                  >
+                    {NOMBRES_DIFICULTAD[evento.pregunta.dificultad]} ·{' '}
+                    {evento.acertada
+                      ? '¡Respuesta correcta!'
+                      : 'Respuesta incorrecta'}
+                  </p>
+                  <h2 className="mt-2 text-xl font-black uppercase md:text-2xl">
+                    {evento.acertada
+                      ? `Ganaste ${FORMATO_DINERO.format(evento.cambio)}`
+                      : evento.cambio < 0
+                        ? `Se descontaron ${FORMATO_DINERO.format(
+                            Math.abs(evento.cambio),
+                          )}`
+                        : 'No quedaba saldo para descontar'}
+                  </h2>
+                  {!evento.acertada && (
+                    <p className="mt-2 text-sm text-slate-300">
+                      La respuesta era{' '}
+                      <span className="font-bold text-white">
+                        {evento.pregunta.respuesta}
+                      </span>
+                      .
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEvento(null)}
+                    className="mt-4 rounded-xl bg-[#8d1238] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white transition-colors hover:bg-[#a21b46] md:py-3 md:text-sm"
+                  >
+                    Volver al Draft
+                  </button>
+                </>
+              ) : evento.tipo === 'penal-oferta' ? (
+                <>
+                  <p className="text-xs font-black uppercase tracking-[0.2em] text-rose-200">
+                    Minijuego · Penal granate
+                  </p>
+                  <h2 className="mt-2 text-xl font-black uppercase md:text-2xl">
+                    ¡Un penal contra Nahuel Losada!
+                  </h2>
+                  <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-slate-300 md:text-sm">
+                    Elegí una de cinco zonas para rematar. Si convertís, sumás{' '}
+                    {FORMATO_DINERO.format(RECOMPENSA_PENAL)} al presupuesto.
+                    Si Losada ataja, no perdés dinero. Podés seguir con el Draft
+                    sin patear.
+                  </p>
+                  <div className="mt-4 flex flex-col justify-center gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={comenzarPenal}
+                      className="rounded-xl bg-[#8d1238] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white transition-colors hover:bg-[#a21b46] md:py-3 md:text-sm"
+                    >
+                      Patear penal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEvento(null)}
+                      className="rounded-xl border border-[#7d1b3c] bg-[#360d1d] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-rose-100 transition-colors hover:bg-[#50112a] md:py-3 md:text-sm"
+                    >
+                      Seguir con el Draft
+                    </button>
+                  </div>
+                </>
+              ) : evento.tipo === 'penal-tiro' ? (
+                <>
+                  <p className="text-xs font-black uppercase tracking-[0.2em] text-rose-200">
+                    Penal · Elegí dónde patear
+                  </p>
+                  <h2 className="mx-auto mt-2 max-w-lg text-lg font-black uppercase sm:text-xl md:text-2xl">
+                    ¡Elegí dónde hacerle el gol a Losada!
+                  </h2>
+                  <div
+                    role="group"
+                    aria-label="Arco de Losada. Elegí una de las cinco zonas para patear."
+                    className="relative mx-auto mt-4 aspect-[4/3] w-full max-w-[420px] overflow-hidden rounded-t-[2rem] border-x-4 border-t-4 border-b-8 border-white/80 bg-gradient-to-b from-emerald-950/90 to-emerald-900/80 shadow-[0_12px_30px_rgba(0,0,0,0.4)]"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 opacity-20"
+                      style={{
+                        backgroundImage:
+                          'repeating-linear-gradient(0deg, transparent, transparent 22px, rgba(255,255,255,0.45) 23px, transparent 24px), repeating-linear-gradient(90deg, transparent, transparent 22px, rgba(255,255,255,0.45) 23px, transparent 24px)',
+                      }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-1/3 bottom-0 top-1/4 border-x border-t border-white/20"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-8 left-1/2 z-0 h-20 w-20 -translate-x-1/2 opacity-40 sm:h-24 sm:w-24"
+                    >
+                      <PlayerPhoto
+                        name="Nahuel Losada"
+                        photoId="nahuel-losada"
+                        className="h-full w-full"
+                      />
+                    </div>
+                    <div className="relative z-10 grid h-full grid-cols-3 grid-rows-3 gap-1 p-2 sm:gap-3 sm:p-4">
+                      {ZONAS_PENAL.map((zona) => (
+                        <button
+                          key={zona.id}
+                          type="button"
+                          onClick={() => patearPenal(zona.id)}
+                          aria-label={`Patear ${zona.nombre}`}
+                          className={`${zona.ubicacion} min-h-14 rounded-lg border-2 border-rose-100/80 bg-[#8d1238]/80 px-1 py-2 text-[10px] font-black text-white shadow-lg transition-colors hover:bg-[#c21b50] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:rounded-xl sm:text-xs`}
+                        >
+                          {zona.nombre}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs text-slate-400">
+                    Elegí uno de los cuatro ángulos o el medio. Losada intentará
+                    adivinar tu remate.
+                  </p>
+                </>
               ) : (
                 <>
                   <p
@@ -782,32 +1089,18 @@ export default function DraftGame() {
                     aria-live="polite"
                     className="text-xs font-black uppercase tracking-[0.2em] text-rose-200"
                   >
-                    {NOMBRES_DIFICULTAD[trivia.pregunta.dificultad]} ·{' '}
-                    {trivia.acertada
-                      ? '¡Respuesta correcta!'
-                      : 'Respuesta incorrecta'}
+                    Penal · Remate a {NOMBRES_ZONA_PENAL[evento.zona]}
                   </p>
                   <h2 className="mt-2 text-xl font-black uppercase md:text-2xl">
-                    {trivia.acertada
-                      ? `Ganaste ${FORMATO_DINERO.format(trivia.cambio)}`
-                      : trivia.cambio < 0
-                        ? `Se descontaron ${FORMATO_DINERO.format(
-                            Math.abs(trivia.cambio),
-                          )}`
-                        : 'No quedaba saldo para descontar'}
+                    {evento.atajada
+                      ? '¡Nahuel Losada atajó el penal!'
+                      : `¡Gol! Sumaste ${FORMATO_DINERO.format(
+                          RECOMPENSA_PENAL,
+                        )}`}
                   </h2>
-                  {!trivia.acertada && (
-                    <p className="mt-2 text-sm text-slate-300">
-                      La respuesta era{' '}
-                      <span className="font-bold text-white">
-                        {trivia.pregunta.respuesta}
-                      </span>
-                      .
-                    </p>
-                  )}
                   <button
                     type="button"
-                    onClick={() => setTrivia(null)}
+                    onClick={() => setEvento(null)}
                     className="mt-4 rounded-xl bg-[#8d1238] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white transition-colors hover:bg-[#a21b46] md:py-3 md:text-sm"
                   >
                     Volver al Draft
@@ -841,6 +1134,9 @@ export default function DraftGame() {
                   </p>
                 </div>
               </div>
+              <p className="mt-3 text-sm font-bold text-rose-100">
+                DT: {directorTecnico?.name}
+              </p>
               <div className="mx-auto mt-4 max-w-lg rounded-2xl border border-[#57132b] bg-[#10070b]/90 p-3 text-left md:p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -951,6 +1247,61 @@ export default function DraftGame() {
                 </p>
               )}
             </section>
+          ) : plantelCompleto ? (
+            <section className="rounded-2xl border border-[#7d1b3c]/60 bg-gradient-to-br from-[#180a10] to-[#3a0c1d]/80 p-4 text-center shadow-xl md:p-7">
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-rose-200">
+                Último paso · Director técnico
+              </p>
+              <h2 className="mt-2 text-xl font-black uppercase md:text-2xl">
+                Elegí quién dirigirá a tu 11
+              </h2>
+              <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-slate-300 md:text-sm">
+                Cada jugador de tu equipo dirigido por el DT elegido suma +1 de
+                rating, con un máximo de 99. La media final cuenta para el
+                ranking.
+              </p>
+              <p className="mt-2 text-[10px] font-semibold text-amber-200">
+                Las asociaciones históricas de jugadores son aproximadas; cada
+                DT indica la referencia usada.
+              </p>
+              <div className="mx-auto mt-4 grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
+                {DIRECTORES_TECNICOS_DISPONIBLES.map((dt) => {
+                  const jugadoresBeneficiados = equipo.filter(({ jugador }) =>
+                    dt.playerIds.includes(jugador.id),
+                  ).length;
+                  return (
+                    <button
+                      key={dt.id}
+                      type="button"
+                      onClick={() => elegirDirectorTecnico(dt.id)}
+                      className="rounded-xl border border-[#7d1b3c]/70 bg-[#210a13]/80 p-4 text-left transition-colors hover:border-rose-200 hover:bg-[#50112a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-200"
+                    >
+                      <span className="block text-base font-black text-white">
+                        {dt.name}
+                      </span>
+                      <span className="mt-1 block text-[10px] font-bold uppercase tracking-wide text-rose-200">
+                        {dt.periods}
+                      </span>
+                      <span className="mt-2 block text-xs leading-relaxed text-slate-200">
+                        {dt.achievement}
+                      </span>
+                      <span className="mt-2 block text-xs font-bold text-rose-100">
+                        {jugadoresBeneficiados > 0
+                          ? `Mejorará a ${jugadoresBeneficiados} ${
+                              jugadoresBeneficiados === 1
+                                ? 'jugador'
+                                : 'jugadores'
+                            } de tu equipo`
+                          : 'No hay jugadores asociados en tu equipo'}
+                      </span>
+                      <span className="mt-1 block text-[10px] leading-relaxed text-slate-400">
+                        {dt.associationNote}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           ) : (
             <section className="rounded-2xl border border-[#411123] bg-[#13090e]/95 p-3 md:p-6">
               <div className="mb-3 flex flex-wrap items-end justify-between gap-2 md:mb-4">
@@ -1045,7 +1396,11 @@ export default function DraftGame() {
                           type="button"
                           disabled={!asequible}
                           onClick={() => elegirJugador(jugador)}
-                          aria-label={`${jugador.name}, ${jugador.position}, rating ${jugador.rating}, ${FORMATO_DINERO.format(jugador.price)}${
+                          aria-label={`${jugador.name}${
+                            jugador.momento
+                              ? `, Momento ${jugador.momento.title}`
+                              : ''
+                          }, ${jugador.position}, rating ${jugador.rating}, ${FORMATO_DINERO.format(jugador.price)}${
                             asequible ? '' : ', fuera de presupuesto'
                           }`}
                           className="group text-left disabled:cursor-not-allowed"
@@ -1072,7 +1427,7 @@ function CartaJugador({
   jugador,
   asequible,
 }: {
-  jugador: Jugador;
+  jugador: CartaDraft;
   asequible: boolean;
 }) {
   return (
@@ -1100,7 +1455,7 @@ function CartaJugador({
           </p>
         </div>
         <span className="rounded-full border border-slate-950/20 bg-white/40 px-2 py-1 text-[9px] font-black uppercase tracking-wider">
-          {categoriaCarta(jugador.rating)}
+          {jugador.momento ? 'Momento' : categoriaCarta(jugador.rating)}
         </span>
       </div>
       <div className="relative py-2 text-center md:py-4">
@@ -1115,6 +1470,11 @@ function CartaJugador({
         <p className="mt-1 text-[9px] font-black uppercase tracking-[0.16em] opacity-70 md:text-[10px] md:tracking-[0.2em]">
           Club Atlético Lanús
         </p>
+        {jugador.momento && (
+          <p className="mt-1 text-[9px] font-black uppercase tracking-wide text-rose-900 md:text-[10px]">
+            {jugador.momento.title}
+          </p>
+        )}
       </div>
       <div className="relative border-t border-slate-950/20 pt-1.5 text-center md:pt-2">
         <div className="rounded-lg bg-white/35 px-2 py-1">
